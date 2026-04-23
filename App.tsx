@@ -148,7 +148,9 @@ const AppContent: React.FC = () => {
   const componentRef = React.useRef<HTMLDivElement>(null);
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
-    documentTitle: selectedRequestRef.current ? `Form_Cuti_${selectedRequestRef.current.fullName}_${selectedRequestRef.current.id}` : 'Form_Cuti',
+    documentTitle: selectedRequestRef.current
+      ? `Surat_Cuti_${selectedRequestRef.current.id_dokumen || selectedRequestRef.current.id}`
+      : 'Surat_Cuti',
   });
 
   // 1. Monitor Auth State
@@ -597,31 +599,24 @@ const AppContent: React.FC = () => {
   };
 
   const clearAllRequests = async () => {
-    try {
-      const { getDocs, collection: col } = await import('firebase/firestore');
-      const snapshot = await getDocs(col(db, 'requests'));
-      const deletes = snapshot.docs.map(d => deleteDoc(doc(db, 'requests', d.id)));
-      await Promise.all(deletes);
-      alert(`✅ Berhasil menghapus ${snapshot.docs.length} riwayat pengajuan cuti.`);
-    } catch (err: any) {
-      console.error("Gagal bersihkan requests:", err);
-      alert('❌ Gagal membersihkan data: ' + err.message);
-    }
+    const { getDocs, collection: col } = await import('firebase/firestore');
+    const snapshot = await getDocs(col(db, 'requests'));
+    const deletes = snapshot.docs.map(d => deleteDoc(doc(db, 'requests', d.id)));
+    await Promise.all(deletes);
   };
 
   const resetAllUserQuotas = async () => {
-    try {
-      const { getDocs, collection: col, updateDoc: upDoc } = await import('firebase/firestore');
-      const snapshot = await getDocs(col(db, 'quotas'));
-      const updates = snapshot.docs.map(d => upDoc(doc(db, 'quotas', d.id), {
+    // Gunakan static imports (updateDoc & doc sudah di-import di atas)
+    const { getDocs, collection: col } = await import('firebase/firestore');
+    const snapshot = await getDocs(col(db, 'quotas'));
+    console.log(`[Reset] Ditemukan ${snapshot.docs.length} dokumen kuota, mulai mereset...`);
+    for (const d of snapshot.docs) {
+      await updateDoc(doc(db, 'quotas', d.id), {
         nMinus2: 0, nMinus1: 0, nBalance: 12, used: 0, remaining: 12
-      }));
-      await Promise.all(updates);
-      alert(`✅ Berhasil mereset kuota cuti ${snapshot.docs.length} pegawai ke default (12 hari).`);
-    } catch (err: any) {
-      console.error("Gagal reset kuota:", err);
-      alert('❌ Gagal mereset kuota: ' + err.message);
+      });
+      console.log(`[Reset] Berhasil reset kuota untuk dokumen ID: ${d.id}`);
     }
+    console.log(`[Reset] Selesai. Semua ${snapshot.docs.length} kuota telah direset.`);
   };
 
   const handleDownloadPdf = (request: LeaveRequest) => {
@@ -647,7 +642,7 @@ const AppContent: React.FC = () => {
               <div className="flex items-center gap-5">
                 <div className="w-[72px] h-[72px] flex items-center justify-center shrink-0 drop-shadow-md">
                   <img 
-                    src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/KPU_Logo.svg/1200px-KPU_Logo.svg.png" 
+                    src="https://ik.imagekit.io/gambarid/file%20kpu/KPU_Logo.svg.png?updatedAt=1768041033309" 
                     alt="KPU Logo" 
                     className="w-full h-full object-contain"
                     referrerPolicy="no-referrer"
@@ -770,7 +765,7 @@ const AppContent: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 flex items-center justify-center shrink-0 drop-shadow-sm">
             <img 
-              src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/KPU_Logo.svg/1200px-KPU_Logo.svg.png" 
+              src="https://ik.imagekit.io/gambarid/file%20kpu/KPU_Logo.svg.png?updatedAt=1768041033309" 
               alt="Logo" 
               className="w-full h-full object-contain"
               referrerPolicy="no-referrer"
@@ -795,7 +790,7 @@ const AppContent: React.FC = () => {
         <div className="flex items-center gap-4 px-6 py-8">
           <div className="w-[84px] h-[84px] flex items-center justify-center shrink-0 drop-shadow-md">
             <img 
-              src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/KPU_Logo.svg/1200px-KPU_Logo.svg.png" 
+              src="https://ik.imagekit.io/gambarid/file%20kpu/KPU_Logo.svg.png?updatedAt=1768041033309" 
               alt="Logo KPU Resmi" 
               className="w-full h-full object-contain"
               referrerPolicy="no-referrer"
@@ -914,7 +909,7 @@ const AppContent: React.FC = () => {
           <div className="max-w-7xl mx-auto pb-6 text-center select-none">
             <div className="inline-flex items-center gap-2 opacity-50 hover:opacity-100 transition-opacity grayscale hover:grayscale-0 cursor-default">
               <img 
-                src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/KPU_Logo.svg/1200px-KPU_Logo.svg.png" 
+                src="https://ik.imagekit.io/gambarid/file%20kpu/KPU_Logo.svg.png?updatedAt=1768041033309" 
                 alt="KPU Logo" 
                 className="h-4 w-4 object-contain"
                 referrerPolicy="no-referrer"

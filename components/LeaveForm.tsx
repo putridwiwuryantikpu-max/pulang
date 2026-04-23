@@ -126,8 +126,15 @@ const LeaveForm: React.FC<Props> = ({ user, quota, subBagian, onSubmit, onCancel
 
     setIsSubmitting(true);
     try {
+      // Generate unique document ID: CUTI-YYYYMMDD-XXXX
+      const now = new Date();
+      const datePart = format(now, 'yyyyMMdd');
+      const randomPart = Math.floor(1000 + Math.random() * 9000).toString();
+      const id_dokumen = `CUTI-${datePart}-${randomPart}`;
+
       const submissionPayload: any = {
         id: `req-${Date.now()}`,
+        id_dokumen,
         userId: user.id,
         fullName: user.name,
         nip: user.nip,

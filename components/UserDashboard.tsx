@@ -150,6 +150,7 @@ const UserDashboard: React.FC<Props> = ({ quota, requests, onDownloadPdf, onAppl
               <table className="w-full text-sm text-left">
                 <thead className="text-[10px] text-slate-500 uppercase tracking-[0.2em] bg-slate-50/50 border-b border-slate-100 font-bold">
                   <tr>
+                    <th className="px-6 py-4">ID Dokumen</th>
                     <th className="px-6 py-4">Jenis Layanan</th>
                     <th className="px-6 py-4">Timeline</th>
                     <th className="px-6 py-4 text-center">Durasi</th>
@@ -160,11 +161,20 @@ const UserDashboard: React.FC<Props> = ({ quota, requests, onDownloadPdf, onAppl
                 <tbody className="divide-y divide-slate-50">
                   {myRequests.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-8 py-20 text-center text-slate-400 italic font-medium">Belum ada riwayat pengajuan cuti.</td>
+                      <td colSpan={6} className="px-8 py-20 text-center text-slate-400 italic font-medium">Belum ada riwayat pengajuan cuti.</td>
                     </tr>
                   ) : (
                     myRequests.map(r => (
                       <tr key={r.id} className="hover:bg-slate-50/30 transition-colors">
+                        <td className="px-6 py-4">
+                          {r.id_dokumen ? (
+                            <span className="font-mono text-[10px] font-bold text-primary bg-primary/5 border border-primary/10 px-2 py-1 rounded-md whitespace-nowrap">
+                              {r.id_dokumen}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 italic">—</span>
+                          )}
+                        </td>
                         <td className="px-6 py-4">
                           <div className="font-semibold text-slate-900">{r.leaveType}</div>
                           {r.subCategory && <div className="text-[10px] text-slate-500 mt-0.5">{r.subCategory}</div>}

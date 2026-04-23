@@ -27,6 +27,7 @@ export interface SubBagian {
 
 export interface LeaveRequest {
   id: string;
+  id_dokumen?: string; // Unique document ID, e.g. "CUTI-20260423-1234"
   fullName: string;
   nip: string;
   userId: string;

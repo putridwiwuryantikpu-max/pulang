@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
-import { Search, UserPlus, Edit2, Trash2, AlertTriangle, Save, X, Users, User, Briefcase, Shield, Calendar, CalendarPlus } from 'lucide-react';
-import { UserQuota, UserRole, SubBagian, LeaveRequest } from '../types';
+import { Search, UserPlus, Edit2, Trash2, AlertTriangle, Save, X, Users, Calendar, CalendarPlus, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { UserQuota, UserRole, SubBagian } from '../types';
 import { Card, CardHeader, CardContent, Button, Input, Badge, Modal, Label, Select, Textarea } from './ui/ShadcnComponents';
 import DatePicker from './ui/DatePicker';
 import { isWeekend, parseISO, eachDayOfInterval, format } from 'date-fns';
@@ -20,6 +20,9 @@ interface Props {
   currentUserRole?: UserRole;
 }
 
+type ToastType = { message: string; type: 'success' | 'error' } | null;
+type ConfirmAction = 'reset' | 'clear' | null;
+
 const AdminUserManagement: React.FC<Props> = ({ quotas, subBagian, onUpdateUserDetails, onDeleteUser, onAddNewUser, onClearRequests, onResetQuotas, currentUserRole }) => {
   const [search, setSearch] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -28,6 +31,43 @@ const AdminUserManagement: React.FC<Props> = ({ quotas, subBagian, onUpdateUserD
   const [selectedSecretary, setSelectedSecretary] = useState<UserQuota | null>(null);
   const [secForm, setSecForm] = useState({ startDate: '', endDate: '', reason: '' });
   const [secTotalDays, setSecTotalDays] = useState(0);
+  const [toast, setToast] = useState<ToastType>(null);
+  const [isResetting, setIsResetting] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+
+  const showToast = (message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const handleResetQuotas = async () => {
+    if (!onResetQuotas) return;
+    setIsResetting(true);
+    setConfirmAction(null);
+    try {
+      await onResetQuotas();
+      showToast(`✅ Berhasil mereset kuota ${quotas.length} pegawai ke default (N=12, N-1=0, N-2=0).`, 'success');
+    } catch (err: any) {
+      showToast('❌ Gagal mereset kuota: ' + (err.message || 'Unknown error'), 'error');
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  const handleClearRequests = async () => {
+    if (!onClearRequests) return;
+    setIsClearing(true);
+    setConfirmAction(null);
+    try {
+      await onClearRequests();
+      showToast('✅ Semua riwayat pengajuan cuti berhasil dihapus.', 'success');
+    } catch (err: any) {
+      showToast('❌ Gagal menghapus riwayat: ' + (err.message || 'Unknown error'), 'error');
+    } finally {
+      setIsClearing(false);
+    }
+  };
 
   React.useEffect(() => {
     if (secForm.startDate && secForm.endDate) {
@@ -390,15 +430,12 @@ const AdminUserManagement: React.FC<Props> = ({ quotas, subBagian, onUpdateUserD
               <Button 
                 variant="destructive"
                 className="w-full"
-                onClick={() => {
-                  if (window.confirm('⚠️ PERHATIAN! Semua riwayat pengajuan cuti akan dihapus permanen. Lanjutkan?')) {
-                    if (window.confirm('Tindakan ini tidak bisa dibatalkan. Ketuk OK untuk konfirmasi akhir.')) {
-                      onClearRequests?.();
-                    }
-                  }
-                }}
+                disabled={isClearing}
+                onClick={() => setConfirmAction('clear')}
               >
-                Hapus Semua Riwayat Cuti
+                {isClearing ? (
+                  <><Loader2 size={14} className="mr-2 animate-spin" />Menghapus...</>
+                ) : 'Hapus Semua Riwayat Cuti'}
               </Button>
             </div>
             <div className="bg-white border border-orange-100 rounded-lg p-5 space-y-3">
@@ -407,18 +444,83 @@ const AdminUserManagement: React.FC<Props> = ({ quotas, subBagian, onUpdateUserD
               <Button 
                 variant="outline"
                 className="w-full border-orange-300 text-orange-600 hover:bg-orange-50"
-                onClick={() => {
-                  if (window.confirm('⚠️ Kuota cuti seluruh pegawai akan direset ke 12 hari. Lanjutkan?')) {
-                    onResetQuotas?.();
-                  }
-                }}
+                disabled={isResetting}
+                onClick={() => setConfirmAction('reset')}
               >
-                Reset Semua Kuota Cuti
+                {isResetting ? (
+                  <><Loader2 size={14} className="mr-2 animate-spin" />Mereset...</>
+                ) : 'Reset Semua Kuota Cuti'}
               </Button>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Modal Konfirmasi Danger Zone */}
+      <Modal
+        isOpen={!!confirmAction}
+        onClose={() => setConfirmAction(null)}
+        title={confirmAction === 'reset' ? '⚠️ Konfirmasi Reset Kuota' : '⚠️ Konfirmasi Hapus Riwayat'}
+        footer={
+          <div className="flex gap-3 w-full">
+            <Button variant="outline" className="flex-1" onClick={() => setConfirmAction(null)}>Batal</Button>
+            <Button
+              variant={confirmAction === 'clear' ? 'destructive' : 'outline'}
+              className={`flex-1 ${confirmAction === 'reset' ? 'border-orange-300 text-orange-600 hover:bg-orange-50 font-bold' : ''}`}
+              onClick={confirmAction === 'reset' ? handleResetQuotas : handleClearRequests}
+            >
+              {confirmAction === 'reset' ? 'Ya, Reset Semua Kuota' : 'Ya, Hapus Semua Riwayat'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-6 text-center">
+          <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto ${
+            confirmAction === 'clear' ? 'bg-red-50 text-red-600' : 'bg-orange-50 text-orange-500'
+          }`}>
+            <AlertTriangle size={32} />
+          </div>
+          {confirmAction === 'reset' ? (
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-slate-800">Reset Kuota Cuti Seluruh Pegawai?</p>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Tindakan ini akan mereset kuota cuti <strong>{quotas.length} pegawai</strong> menjadi:
+                <br /><strong className="text-slate-700">N = 12 hari, N-1 = 0, N-2 = 0.</strong>
+                <br />Riwayat pengajuan cuti tidak akan terhapus.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-slate-800">Hapus Semua Riwayat Pengajuan?</p>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Semua data pengajuan cuti akan <strong>dihapus permanen</strong> dari database.
+                <br />Profil dan akun pegawai tidak akan terpengaruh.
+              </p>
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-[100] animate-in slide-in-from-bottom-4 fade-in duration-300">
+          <div className={`flex items-start gap-3 px-5 py-4 rounded-xl shadow-2xl border max-w-sm ${
+            toast.type === 'success'
+              ? 'bg-emerald-900 text-white border-emerald-700'
+              : 'bg-red-900 text-white border-red-700'
+          }`}>
+            <div className="shrink-0 mt-0.5">
+              {toast.type === 'success'
+                ? <CheckCircle2 size={18} className="text-emerald-300" />
+                : <XCircle size={18} className="text-red-300" />}
+            </div>
+            <p className="text-sm font-medium leading-snug">{toast.message}</p>
+            <button onClick={() => setToast(null)} className="ml-auto text-white/50 hover:text-white shrink-0">
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
