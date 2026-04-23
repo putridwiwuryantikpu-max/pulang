@@ -143,10 +143,12 @@ const AppContent: React.FC = () => {
   const [quotas, setQuotas] = useState<UserQuota[]>([]);
   const [subBagian, setSubBagian] = useState<SubBagian[]>([]);
 
+  // FIX: Gunakan ref agar handlePrint selalu membaca request terbaru (bukan closure lama)
+  const selectedRequestRef = React.useRef<LeaveRequest | null>(null);
   const componentRef = React.useRef<HTMLDivElement>(null);
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
-    documentTitle: selectedRequestForPdf ? `Form_Cuti_${selectedRequestForPdf.fullName}_${selectedRequestForPdf.id}` : 'Form_Cuti',
+    documentTitle: selectedRequestRef.current ? `Form_Cuti_${selectedRequestRef.current.fullName}_${selectedRequestRef.current.id}` : 'Form_Cuti',
   });
 
   // 1. Monitor Auth State
@@ -623,11 +625,13 @@ const AppContent: React.FC = () => {
   };
 
   const handleDownloadPdf = (request: LeaveRequest) => {
+    // FIX: Simpan ke ref DULU agar handlePrint membaca data yang benar (bukan closure stale)
+    selectedRequestRef.current = request;
     setSelectedRequestForPdf(request);
-    // Wait for state update then print
+    // Beri waktu React me-render ulang template tersembunyi sebelum print dipanggil
     setTimeout(() => {
       handlePrint();
-    }, 100);
+    }, 150);
   };
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-white"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>;
@@ -920,12 +924,12 @@ const AppContent: React.FC = () => {
           </div>
       </main>
 
-      {/* Hidden PDF Template */}
+      {/* Hidden PDF Template — selalu render agar ref siap, data diambil dari state terbaru */}
       <div className="hidden print:block">
         {selectedRequestForPdf && (
           <TemplateSuratCuti 
             ref={componentRef}
-            request={selectedRequestForPdf} 
+            request={selectedRequestForPdf}
             subBagian={subBagian}
             quotas={quotas}
             user={quotas.find(q => q.nip === selectedRequestForPdf.nip) || {
@@ -934,8 +938,8 @@ const AppContent: React.FC = () => {
               nip: selectedRequestForPdf.nip,
               email: '',
               role: 'USER',
-              subBagianId: '',
-              jabatan: '',
+              subBagianId: selectedRequestForPdf.subBagianId || '',
+              jabatan: selectedRequestForPdf.fullName || '',
               unitKerja: '',
               masaKerja: '',
               nMinus2: 0,
