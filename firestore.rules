@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper: cek autentikasi ──────────────────────────────────────────
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    // ── Ambil role dari koleksi quotas ───────────────────────────────────
+    function getRole() {
+      return exists(/databases/$(database)/documents/quotas/$(uid()))
+        ? get(/databases/$(database)/documents/quotas/$(uid())).data.role
+        : null;
+    }
+
+    function isAdmin()      { return isAuth() && getRole() == 'ADMIN'; }
+    function isSupervisor() { return isAuth() && getRole() == 'SUPERVISOR'; }
+    function isSecretary()  { return isAuth() && getRole() == 'SECRETARY'; }
+    function canApprove()   { return isAdmin() || isSupervisor() || isSecretary(); }
+
+    // ── Koleksi quotas (profil + kuota cuti) ────────────────────────────
+    match /quotas/{docId} {
+      // Semua user yang login boleh membaca (untuk filter subBagian dll.)
+      allow read: if isAuth();
+
+      // Buat profil baru: hanya diri sendiri atau Admin
+      allow create: if isAuth() && (uid() == docId || isAdmin());
+
+      // Update profil: diri sendiri, Admin, atau siapa pun yang punya hak approve
+      // (Sekretaris perlu bisa potong kuota saat setujui final)
+      allow update: if isAuth() && (uid() == docId || canApprove());
+
+      // Hapus: Admin saja
+      allow delete: if isAdmin();
+    }
+
+    // ── Koleksi requests (pengajuan cuti) ───────────────────────────────
+    match /requests/{requestId} {
+      // Semua user yang login boleh membaca
+      allow read: if isAuth();
+
+      // Buat pengajuan baru: hanya si pemilik (userId == uid yang login)
+      allow create: if isAuth() && request.resource.data.userId == uid();
+
+      // Update status / note:
+      // - Admin: bebas
+      // - Supervisor: boleh update selama masih 'Menunggu Kasubbag'
+      // - Secretary:  boleh update selama 'Menunggu Sekretaris'
+      // - Owner: hanya boleh menarik pengajuan yang masih 'Menunggu Kasubbag'
+      allow update: if isAuth() && (
+        isAdmin() ||
+        (isSupervisor() && resource.data.status == 'Menunggu Kasubbag') ||
+        (isSecretary()  && resource.data.status == 'Menunggu Sekretaris') ||
+        (uid() == resource.data.userId && resource.data.status == 'Menunggu Kasubbag')
+      );
+
+      // Hapus: Admin atau pemilik selama masih pending
+      allow delete: if isAdmin() ||
+        (uid() == resource.data.userId && resource.data.status == 'Menunggu Kasubbag');
+    }
+
+    // ── Koleksi subBagian (master data unit kerja) ───────────────────────
+    match /subBagian/{subBagianId} {
+      allow read:  if isAuth();
+      allow write: if isAdmin();
+    }
+  }
+}
