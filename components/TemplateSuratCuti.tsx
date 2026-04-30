@@ -16,7 +16,13 @@ const TemplateSuratCuti = forwardRef<HTMLDivElement, TemplateSuratCutiProps>(({ 
   const endDate = format(new Date(request.endDate), 'dd MMMM yyyy', { locale: id });
 
   const currentSubBagian = subBagian.find(s => s.id === request.subBagianId);
-  const subBagianName = currentSubBagian ? currentSubBagian.name : user.unitKerja;
+  const subBagianName = request.snapshot?.unitKerja || (currentSubBagian ? currentSubBagian.name : user.unitKerja);
+
+  const jabatan = request.snapshot?.jabatan ?? user.jabatan;
+  const masaKerja = request.snapshot?.masaKerja ?? user.masaKerja;
+  const nMinus2 = request.snapshot?.nMinus2 ?? user.nMinus2;
+  const nMinus1 = request.snapshot?.nMinus1 ?? user.nMinus1;
+  const nBalance = request.snapshot?.nBalance ?? user.nBalance;
 
   const supervisor = quotas.find(q => q.role === 'SUPERVISOR' && q.subBagianId === request.subBagianId);
   const secretary = quotas.find(q => q.role === 'SECRETARY');
@@ -61,9 +67,9 @@ const TemplateSuratCuti = forwardRef<HTMLDivElement, TemplateSuratCutiProps>(({ 
           </tr>
           <tr>
             <td className="border border-black px-1.5 py-0.5">Jabatan</td>
-            <td className="border border-black px-1.5 py-0.5">{user.jabatan}</td>
+            <td className="border border-black px-1.5 py-0.5">{jabatan}</td>
             <td className="border border-black px-1.5 py-0.5">Masa Kerja</td>
-            <td className="border border-black px-1.5 py-0.5">{user.masaKerja}</td>
+            <td className="border border-black px-1.5 py-0.5">{masaKerja}</td>
           </tr>
           <tr>
             <td className="border border-black px-1.5 py-0.5">Unit Kerja</td>
@@ -148,21 +154,21 @@ const TemplateSuratCuti = forwardRef<HTMLDivElement, TemplateSuratCutiProps>(({ 
           </tr>
           <tr>
             <td className="border border-black px-1.5 py-0.5 text-center text-[10px]">N-2</td>
-            <td className="border border-black px-1.5 py-0.5 text-center">{user.nMinus2}</td>
+            <td className="border border-black px-1.5 py-0.5 text-center">{nMinus2}</td>
             <td className="border border-black px-1.5 py-0.5 text-center"></td>
             <td className="border border-black px-1.5 py-0.5">4. Cuti Melahirkan</td>
             <td className="border border-black px-1.5 py-0.5 text-center">{renderCheck(request.leaveType === 'Cuti Melahirkan')}</td>
           </tr>
           <tr>
             <td className="border border-black px-1.5 py-0.5 text-center text-[10px]">N-1</td>
-            <td className="border border-black px-1.5 py-0.5 text-center">{user.nMinus1}</td>
+            <td className="border border-black px-1.5 py-0.5 text-center">{nMinus1}</td>
             <td className="border border-black px-1.5 py-0.5 text-center"></td>
             <td className="border border-black px-1.5 py-0.5">5. Cuti Karena Alasan Penting</td>
             <td className="border border-black px-1.5 py-0.5 text-center">{renderCheck(request.leaveType === 'Cuti Karena Alasan Penting')}</td>
           </tr>
           <tr>
             <td className="border border-black px-1.5 py-0.5 text-center text-[10px]">N</td>
-            <td className="border border-black px-1.5 py-0.5 text-center">{user.nBalance}</td>
+            <td className="border border-black px-1.5 py-0.5 text-center">{nBalance}</td>
             <td className="border border-black px-1.5 py-0.5 text-center"></td>
             <td className="border border-black px-1.5 py-0.5">6. Cuti diluar Tanggungan Negara</td>
             <td className="border border-black px-1.5 py-0.5 text-center">{renderCheck(request.leaveType === 'Cuti di Luar Tanggungan Negara')}</td>

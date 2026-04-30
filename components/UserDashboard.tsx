@@ -24,7 +24,14 @@ interface Props {
 
 const UserDashboard: React.FC<Props> = ({ quota, requests, onDownloadPdf, onApplyLeave, onLogout }) => {
   const [showNotifications, setShowNotifications] = React.useState(false);
-  const myRequests = requests.filter(r => r.nip === quota.nip);
+  const myRequests = requests
+    .filter(r => r.nip === quota.nip)
+    .sort((a, b) => {
+      // Urutkan terbaru di atas: bandingkan submissionDate, fallback ke id_dokumen
+      const dateA = a.submissionDate ?? a.id_dokumen ?? '';
+      const dateB = b.submissionDate ?? b.id_dokumen ?? '';
+      return dateB.localeCompare(dateA);
+    });
   
   // Deteksi pengajuan aktif (belum disetujui final atau ditolak)
   const activeRequest = React.useMemo(() => {

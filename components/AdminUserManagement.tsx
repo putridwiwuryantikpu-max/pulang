@@ -147,7 +147,13 @@ const AdminUserManagement: React.FC<Props> = ({ quotas, subBagian, onUpdateUserD
 
   const handleSave = () => {
     if (editingUser) {
-      onUpdateUserDetails(editingUser.userId, form);
+      // Jika password dikosongkan → jangan ubah password (pertahankan yang lama)
+      // Jika password diisi → kirim password baru untuk diperbarui
+      const { password, ...formWithoutPassword } = form;
+      const dataToSend = password && password.length >= 6
+        ? form                    // ada password baru → kirim semuanya
+        : formWithoutPassword;    // password kosong → jangan ubah password
+      onUpdateUserDetails(editingUser.userId, dataToSend);
       setEditingUser(null);
     } else {
       onAddNewUser(form);
@@ -169,7 +175,7 @@ const AdminUserManagement: React.FC<Props> = ({ quotas, subBagian, onUpdateUserD
       fullName: q.fullName, 
       nip: q.nip, 
       email: q.email, 
-      password: q.password || '', 
+      password: '',           // Kosongkan — admin isi hanya jika ingin ganti password
       jabatan: q.jabatan || '',
       unitKerja: q.unitKerja || '',
       subBagianId: q.subBagianId || '',
@@ -299,8 +305,20 @@ const AdminUserManagement: React.FC<Props> = ({ quotas, subBagian, onUpdateUserD
               <Input type="email" value={form.email} onChange={e => setForm({...form, email: e.target.value})} placeholder="email@kpu.go.id" />
             </div>
             <div className="space-y-2">
-              <Label>Password Login</Label>
-              <Input type="text" value={form.password} onChange={e => setForm({...form, password: e.target.value})} placeholder="Minimal 6 karakter" />
+              <Label>
+                Password Login
+                {editingUser && (
+                  <span className="ml-2 text-[10px] font-normal text-slate-400 italic">
+                    (kosongkan jika tidak ingin mengubah)
+                  </span>
+                )}
+              </Label>
+              <Input
+                type="text"
+                value={form.password}
+                onChange={e => setForm({...form, password: e.target.value})}
+                placeholder={editingUser ? 'Isi untuk mengganti password...' : 'Minimal 6 karakter'}
+              />
             </div>
             <div className="space-y-2">
               <Label>Role</Label>

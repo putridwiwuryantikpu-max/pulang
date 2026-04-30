@@ -7,6 +7,8 @@ import {
   createUserWithEmailAndPassword, 
   signOut,
   getAuth,
+  updateEmail,
+  updatePassword,
   User as FirebaseUser
 } from 'firebase/auth';
 import { 
@@ -319,6 +321,87 @@ const AppContent: React.FC = () => {
               throw err;
             }
           } else {
+            // ── FALLBACK FIRESTORE: Tangani akun yang tidak sinkron ──────────────
+            // Terjadi ketika Admin mengubah email/password tapi Firebase Auth belum terupdate
+            const isCredentialError = [
+              'auth/user-not-found',
+              'auth/invalid-credential',
+              'auth/wrong-password',
+              'auth/invalid-email',
+            ].includes(err.code);
+
+            if (isCredentialError) {
+              try {
+                const { getDocs, query: fsQuery, where: fsWhere, collection: fsCol } = await import('firebase/firestore');
+                const fsSnapshot = await getDocs(
+                  fsQuery(fsCol(db, 'quotas'), fsWhere('email', '==', targetEmail))
+                );
+
+                if (!fsSnapshot.empty) {
+                  const userDoc = fsSnapshot.docs[0].data() as UserQuota;
+
+                  // Cocokkan password yang tersimpan di Firestore
+                  if (userDoc.password && userDoc.password === targetPassword) {
+                    // Kredensial valid di Firestore tapi Firebase Auth tidak sinkron
+                    // Buat akun Firebase Auth baru dengan email & password terbaru
+                    try {
+                      const newCred = await createUserWithEmailAndPassword(auth, targetEmail, targetPassword);
+                      const newUid = newCred.user.uid;
+                      const oldUid = userDoc.userId;
+
+                      // Pindahkan dokumen Firestore ke UID baru
+                      if (newUid !== oldUid) {
+                        await setDoc(doc(db, 'quotas', newUid), {
+                          ...userDoc, userId: newUid, _authPassword: targetPassword
+                        });
+                        await deleteDoc(doc(db, 'quotas', oldUid));
+                      } else {
+                        await updateDoc(doc(db, 'quotas', newUid), { _authPassword: targetPassword });
+                      }
+                      // Login berhasil — onAuthStateChanged otomatis mendeteksi
+                      return;
+                    } catch (createErr: any) {
+                      if (createErr.code === 'auth/email-already-in-use') {
+                        // Email sama, hanya password yang berubah
+                        // Gunakan _authPassword untuk sign-in lama, lalu update ke password baru
+                        const authPwd = (userDoc as any)._authPassword || (userDoc as any)._prevAuthPassword;
+                        if (authPwd) {
+                          let syncApp;
+                          try {
+                            syncApp = initializeApp(firebaseConfig, 'SyncApp' + Date.now());
+                            const syncAuth = getAuth(syncApp);
+                            const syncCred = await signInWithEmailAndPassword(syncAuth, targetEmail, authPwd);
+                            await updatePassword(syncCred.user, targetPassword);
+                            await deleteApp(syncApp);
+                            // Sekarang masuk ke main auth dengan password baru
+                            await signInWithEmailAndPassword(auth, targetEmail, targetPassword);
+                            // Update _authPassword di Firestore agar sinkron
+                            await updateDoc(doc(db, 'quotas', userDoc.userId), {
+                              _authPassword: targetPassword,
+                              _prevAuthPassword: ''
+                            });
+                            return;
+                          } catch (syncErr: any) {
+                            if (syncApp) await deleteApp(syncApp);
+                            console.warn('Sync password failed:', syncErr);
+                          }
+                        }
+                        setAuthError('Password tidak dapat diperbarui otomatis. Minta Administrator untuk membuka panel Admin → Manajemen Pegawai → Edit akun ini → simpan ulang.');
+                        return;
+                      }
+                      throw createErr;
+                    }
+                  }
+                }
+              } catch (fallbackErr: any) {
+                if (fallbackErr.message?.includes('Administrator')) {
+                  setAuthError(fallbackErr.message);
+                  return;
+                }
+                console.warn('Firestore fallback auth error:', fallbackErr);
+              }
+            }
+
             throw err;
           }
         }
@@ -344,6 +427,10 @@ const AppContent: React.FC = () => {
       }
     } catch (err: any) {
       console.error("Auth error:", err);
+      if (err.message?.includes('Administrator')) {
+        setAuthError(err.message);
+        return;
+      }
       // Uniform error message as requested by user
       setAuthError("Kredensial tidak valid. Periksa kembali Email dan Kata Sandi Anda.");
     }
@@ -440,45 +527,113 @@ const AppContent: React.FC = () => {
     try {
       const quotaRef = doc(db, 'quotas', userId);
       const q = quotas.find(item => item.userId === userId);
-      if (!q) return;
+      if (!q) {
+        alert('Error: Data pegawai tidak ditemukan di cache lokal. Coba refresh halaman.');
+        return;
+      }
 
       const n2 = data.nMinus2 ?? q.nMinus2;
       const n1 = data.nMinus1 ?? q.nMinus1;
       const n = data.nBalance ?? q.nBalance;
 
-      const updatedData = {
+      const updatedData: any = {
         ...data,
         remaining: n2 + n1 + n
       };
 
-      await updateDoc(quotaRef, updatedData);
+      console.log('[updateUserDetails] Menyimpan data untuk userId:', userId);
+      console.log('[updateUserDetails] Data yang akan disimpan:', updatedData);
 
-      // AUTO-REPAIR AUTH: Coba perbaiki jika akun Auth tidak ada karena bypass limit
-      if (data.email && data.password && data.password.length >= 6) {
+      // ── UPDATE FIREBASE AUTH (email & password) ────────────────────────────
+      const emailChanged = data.email && data.email !== q.email;
+      const passwordChanged = data.password && data.password.length >= 6 && data.password !== q.password;
+
+      console.log('[updateUserDetails] emailChanged:', emailChanged, '| passwordChanged:', passwordChanged);
+
+      if (emailChanged || passwordChanged) {
+        const oldEmail = q.email;
+        // _authPassword = password yang BENAR-BENAR aktif di Firebase Auth
+        // Fallback ke q.password jika _authPassword belum pernah disimpan
+        const authPassword = (q as any)._authPassword || q.password || '';
+        const newEmail = (data.email || q.email) as string;
+        const newPassword = (passwordChanged ? data.password : authPassword) as string;
+
+        console.log('[updateUserDetails] Mencoba update Auth:', { oldEmail, newEmail, authPassword: authPassword ? '***' : '(kosong)', newPassword: newPassword ? '***' : '(kosong)' });
+
+        let authUpdateSuccess = false;
         let secondaryApp;
         try {
-          secondaryApp = initializeApp(firebaseConfig, "RepairApp" + Date.now());
+          secondaryApp = initializeApp(firebaseConfig, 'UpdateAuthApp' + Date.now());
           const secondaryAuth = getAuth(secondaryApp);
-          const cred = await createUserWithEmailAndPassword(secondaryAuth, data.email, data.password);
-          
-          // Jika berhasil create, itu berarti akun selama ini hilang dari "Auth" (hanya ada di tabel)
-          // Sinkronisasi data ke UID yang baru terbuat.
-          if (cred.user.uid !== userId) {
-            const newUid = cred.user.uid;
-            await setDoc(doc(db, 'quotas', newUid), { ...q, ...updatedData, userId: newUid });
-            await deleteDoc(doc(db, 'quotas', userId));
-          }
+
+          // Coba sign-in dengan credential LAMA (menggunakan _authPassword)
+          const userCred = await signInWithEmailAndPassword(secondaryAuth, oldEmail, authPassword);
+
+          if (emailChanged) await updateEmail(userCred.user, newEmail);
+          if (passwordChanged) await updatePassword(userCred.user, newPassword);
+
           await deleteApp(secondaryApp);
-        } catch (repairErr: any) {
+          authUpdateSuccess = true;
+          console.log('[updateUserDetails] ✅ Firebase Auth berhasil diupdate');
+
+          // Catat bahwa _authPassword sekarang sudah sinkron dengan password baru
+          updatedData._authPassword = newPassword;
+        } catch (authErr: any) {
           if (secondaryApp) await deleteApp(secondaryApp);
-          // 'email-already-in-use' berarti akun Auth masih ada dan sehat, abaikan saja.
-          if (repairErr.code !== 'auth/email-already-in-use') {
-            console.error("Auto-repair Auth failed:", repairErr);
+
+          console.warn('[updateUserDetails] Auth update gagal:', authErr.code, authErr.message);
+
+          const isAuthMissing = ['auth/user-not-found', 'auth/invalid-credential', 'auth/wrong-password'].includes(authErr.code);
+          const isEmailInUse = authErr.code === 'auth/email-already-in-use';
+
+          if (isAuthMissing) {
+            // Akun Auth tidak ada — buat baru
+            console.log('[updateUserDetails] Akun Auth tidak ada, mencoba membuat ulang...');
+            let repairApp;
+            try {
+              repairApp = initializeApp(firebaseConfig, 'RepairApp' + Date.now());
+              const repairAuth = getAuth(repairApp);
+              const cred = await createUserWithEmailAndPassword(repairAuth, newEmail, newPassword);
+
+              if (cred.user.uid !== userId) {
+                const newUid = cred.user.uid;
+                await setDoc(doc(db, 'quotas', newUid), {
+                  ...q, ...updatedData, userId: newUid, _authPassword: newPassword
+                });
+                await deleteDoc(doc(db, 'quotas', userId));
+                await deleteApp(repairApp);
+                console.log('[updateUserDetails] ✅ Akun dipindahkan ke UID baru:', newUid);
+                alert(`✅ Data pegawai berhasil diperbarui (akun dipindahkan ke ID baru).`);
+                return;
+              }
+              await deleteApp(repairApp);
+              updatedData._authPassword = newPassword;
+              authUpdateSuccess = true;
+            } catch (createErr: any) {
+              if (repairApp) await deleteApp(repairApp);
+              if (createErr.code !== 'auth/email-already-in-use') {
+                console.error('Gagal membuat ulang akun Auth:', createErr);
+              }
+            }
+          } else if (!isEmailInUse) {
+            console.error('Gagal update kredensial Auth:', authErr);
+          }
+          // Jika isEmailInUse: email sama, password sudah berubah sebelumnya.
+          // Simpan _prevAuthPassword agar login fallback bisa mencoba keduanya.
+          if (!authUpdateSuccess) {
+            updatedData._prevAuthPassword = authPassword;
           }
         }
       }
-    } catch (err) {
-      console.error("Gagal update user:", err);
+
+      // Selalu perbarui data Firestore
+      console.log('[updateUserDetails] Menyimpan ke Firestore dokumen:', userId);
+      await updateDoc(quotaRef, updatedData);
+      console.log('[updateUserDetails] ✅ Firestore berhasil diupdate');
+      alert(`✅ Data pegawai berhasil disimpan.${(emailChanged || passwordChanged) ? ' Kredensial login juga diperbarui.' : ''}`);
+    } catch (err: any) {
+      console.error('Gagal update user:', err);
+      alert('❌ Gagal menyimpan perubahan: ' + (err.message || String(err)));
     }
   };
 
@@ -543,6 +698,7 @@ const AppContent: React.FC = () => {
         nip: data.nip,
         email: data.email,
         password: data.password || '',
+        _authPassword: data.password || '', // Merekam password aktif di Firebase Auth
         jabatan: data.jabatan || '',
         unitKerja: unitKerja,
         subBagianId: data.subBagianId || '',

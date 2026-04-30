@@ -50,6 +50,14 @@ export interface LeaveRequest {
   hplDate?: string;
   deadlineAtasan?: string; // ISO string for 30 min deadline
   deadlinePejabat?: string; // ISO string for 30 min deadline
+  snapshot?: {
+    jabatan: string;
+    unitKerja: string;
+    masaKerja: string;
+    nMinus2: number;
+    nMinus1: number;
+    nBalance: number;
+  };
 }
 
 export interface UserQuota {

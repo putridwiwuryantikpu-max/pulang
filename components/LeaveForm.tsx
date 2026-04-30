@@ -38,6 +38,13 @@ const LeaveForm: React.FC<Props> = ({ user, quota, subBagian, onSubmit, onCancel
   const [isMissingSigAlertOpen, setIsMissingSigAlertOpen] = useState(false);
   const [showDraftToast, setShowDraftToast] = useState(false);
 
+  // Sync tanda tangan jika quota diperbarui dari luar (misal: setelah simpan di halaman Pengaturan)
+  useEffect(() => {
+    if (quota.signatureUrl && !quota.signatureUrl.includes('api.qrserver.com')) {
+      setSignatureUrl(quota.signatureUrl);
+    }
+  }, [quota.signatureUrl]);
+
   // Hitung tanggal yang sudah diajukan dan masih aktif (belum ditolak/selesai)
   const blockedDates = React.useMemo(() => {
     const blocked = new Set<string>();
@@ -132,6 +139,17 @@ const LeaveForm: React.FC<Props> = ({ user, quota, subBagian, onSubmit, onCancel
       const randomPart = Math.floor(1000 + Math.random() * 9000).toString();
       const id_dokumen = `CUTI-${datePart}-${randomPart}`;
 
+      let snapN2 = Number(quota.nMinus2) || 0;
+      let snapN1 = Number(quota.nMinus1) || 0;
+      let snapN = Number(quota.nBalance) || 0;
+
+      if (formData.leaveType === 'Cuti Tahunan') {
+        let daysToDeduct = totalDays;
+        if (daysToDeduct > 0) { const dec = Math.min(daysToDeduct, snapN2); snapN2 -= dec; daysToDeduct -= dec; }
+        if (daysToDeduct > 0) { const dec = Math.min(daysToDeduct, snapN1); snapN1 -= dec; daysToDeduct -= dec; }
+        if (daysToDeduct > 0) { const dec = Math.min(daysToDeduct, snapN); snapN -= dec; daysToDeduct -= dec; }
+      }
+
       const submissionPayload: any = {
         id: `req-${Date.now()}`,
         id_dokumen,
@@ -149,6 +167,14 @@ const LeaveForm: React.FC<Props> = ({ user, quota, subBagian, onSubmit, onCancel
         delegasiTugas: formData.delegasiTugas,
         status: user.role === 'SUPERVISOR' || user.role === 'SECRETARY' ? 'Menunggu Sekretaris' : 'Menunggu Kasubbag',
         submissionDate: new Date().toISOString().split('T')[0],
+        snapshot: {
+          jabatan: quota.jabatan || '',
+          unitKerja: quota.unitKerja || '',
+          masaKerja: quota.masaKerja || '',
+          nMinus2: snapN2,
+          nMinus1: snapN1,
+          nBalance: snapN,
+        }
       };
 
       if (fileName) {

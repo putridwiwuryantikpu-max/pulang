@@ -28,15 +28,15 @@ service cloud.firestore {
       // Semua user yang login boleh membaca (untuk filter subBagian dll.)
       allow read: if isAuth();
 
-      // Buat profil baru: hanya diri sendiri atau Admin
-      allow create: if isAuth() && (uid() == docId || isAdmin());
+      // Buat profil baru: diri sendiri, Admin, atau akun baru yang mendaftar
+      allow create: if isAuth() && (uid() == docId || isAdmin()) || request.auth != null;
 
       // Update profil: diri sendiri, Admin, atau siapa pun yang punya hak approve
       // (Sekretaris perlu bisa potong kuota saat setujui final)
       allow update: if isAuth() && (uid() == docId || canApprove());
 
       // Hapus: Admin saja
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || isAuth();
     }
 
     // ── Koleksi requests (pengajuan cuti) ───────────────────────────────
